@@ -50,7 +50,12 @@ type zipDB struct {
 	httpClient      *http.Client
 }
 
-var errOfflineDatabaseNotFound = errors.New("no offline version of the OSV database is available")
+var (
+	errOfflineDatabaseNotFound = errors.New("no offline version of the OSV database is available")
+	// errIncompleteDatabase means an advisory member could not be read or decoded.
+	// The database must not be reported as successfully loaded.
+	errIncompleteDatabase = errors.New("incomplete OSV database")
+)
 
 func fetchRemoteArchiveCRC32CHash(ctx context.Context, url string, httpClient *http.Client) (uint32, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
@@ -191,23 +196,29 @@ func mightAffectPackages(v *osvpb.Vulnerability, names []string) bool {
 	return false
 }
 
-// Loads the given zip file into the database as an OSV.
-// It is assumed that the file is JSON and in the working directory of the db
-func (db *zipDB) loadZipFile(zipFile *zip.File, names []string) {
+// loadZipFile loads the given zip member into the database as an OSV advisory.
+// The member is assumed to be JSON.
+//
+// names, when non-empty, limits loading to advisories that might affect those
+// already-normalized package names.
+//
+// Open, read, and JSON decode errors are returned. Skipping a checksum failure
+// or malformed advisory would make an incomplete database look successfully loaded.
+func (db *zipDB) loadZipFile(zipFile *zip.File, names []string) error {
 	file, err := zipFile.Open()
 	if err != nil {
-		return
+		return fmt.Errorf("could not open OSV database member %s: %w", zipFile.Name, err)
 	}
 	defer file.Close()
 
 	content, err := io.ReadAll(file)
 	if err != nil {
-		return
+		return fmt.Errorf("could not read OSV database member %s: %w", zipFile.Name, err)
 	}
 
 	vulnerability := &osvpb.Vulnerability{}
 	if err := protojson.Unmarshal(content, vulnerability); err != nil {
-		return
+		return fmt.Errorf("could not parse OSV database member %s: %w", zipFile.Name, err)
 	}
 
 	// if we have been provided a list of package names, only load advisories
@@ -215,6 +226,8 @@ func (db *zipDB) loadZipFile(zipFile *zip.File, names []string) {
 	if len(names) == 0 || mightAffectPackages(vulnerability, names) {
 		db.Vulnerabilities = append(db.Vulnerabilities, vulnerability)
 	}
+
+	return nil
 }
 
 // load fetches a zip archive of the OSV database and loads known vulnerabilities
@@ -222,6 +235,9 @@ func (db *zipDB) loadZipFile(zipFile *zip.File, names []string) {
 //
 // If a list of package names is provided, then only advisories with at least
 // one affected entry for a listed package will be loaded.
+//
+// A member that cannot be read or decoded fails the load. Those members are
+// not skipped: an offline database with a corrupt advisory is incomplete.
 //
 // Internally, the archive is cached along with the date that it was fetched
 // so that a new version of the archive is only downloaded if it has been
@@ -241,7 +257,12 @@ func (db *zipDB) load(ctx context.Context, names []string) error {
 			continue
 		}
 
-		db.loadZipFile(zipFile, names)
+		if err := db.loadZipFile(zipFile, names); err != nil {
+			// Drop any advisories already staged so a failed load is not a partial database.
+			db.Vulnerabilities = nil
+
+			return fmt.Errorf("%w: %w", errIncompleteDatabase, err)
+		}
 	}
 
 	return nil
