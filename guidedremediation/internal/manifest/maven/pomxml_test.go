@@ -34,6 +34,7 @@ import (
 	"github.com/google/osv-scalibr/guidedremediation/internal/manifest"
 	"github.com/google/osv-scalibr/guidedremediation/internal/parser"
 	"github.com/google/osv-scalibr/guidedremediation/result"
+	"github.com/google/osv-scalibr/guidedremediation/upgrade"
 	"github.com/google/osv-scalibr/testing/fakefs"
 )
 
@@ -1325,6 +1326,180 @@ func Test_buildPatches(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, allPatches); diff != "" {
 		t.Errorf("result patches mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestBuildPatchesSharedPropertyFrozenPackage(t *testing.T) {
+	api := DependencyWithOrigin{
+		Dependency: maven.Dependency{GroupID: "org.apache.logging.log4j", ArtifactID: "log4j-api", Version: "${log4j.version}"},
+	}
+	core := DependencyWithOrigin{
+		Dependency: maven.Dependency{GroupID: "org.apache.logging.log4j", ArtifactID: "log4j-core", Version: "${log4j.version}"},
+	}
+	base := ManifestSpecific{
+		Properties: []PropertyWithOrigin{
+			{Property: maven.Property{Name: "log4j.version", Value: "2.14.1"}},
+			{Property: maven.Property{Name: "def.version", Value: "2.3.4"}, Origin: "profile@profile-one"},
+		},
+		LocalRequirements: []DependencyWithOrigin{
+			api,
+			core,
+			{
+				Dependency: maven.Dependency{GroupID: "org.profile", ArtifactID: "def", Version: "${def.version}"},
+				Origin:     "profile@profile-one",
+			},
+		},
+	}
+	coreUpdate := result.PackageUpdate{
+		Name:        "org.apache.logging.log4j:log4j-core",
+		VersionFrom: "2.14.1",
+		VersionTo:   "2.25.4",
+	}
+	corePatch := Patch{
+		DependencyKey: maven.DependencyKey{
+			GroupID:    "org.apache.logging.log4j",
+			ArtifactID: "log4j-core",
+			Type:       "jar",
+		},
+		NewRequire: "2.25.4",
+	}
+	directCore := map[string]Patches{
+		"": {
+			DependencyPatches: DependencyPatches{
+				"": map[Patch]bool{corePatch: true},
+			},
+			PropertyPatches: PropertyPatches{},
+		},
+	}
+	propertyCore := map[string]Patches{
+		"": {
+			DependencyPatches: DependencyPatches{},
+			PropertyPatches: PropertyPatches{
+				"": {"log4j.version": "2.25.4"},
+			},
+		},
+	}
+
+	tests := []struct {
+		name   string
+		cfg    upgrade.Config
+		update result.PackageUpdate
+		want   map[string]Patches
+	}{
+		{
+			name: "frozen sibling keeps the shared property",
+			cfg: upgrade.Config{
+				"org.apache.logging.log4j:log4j-api": upgrade.None,
+			},
+			update: coreUpdate,
+			want:   directCore,
+		},
+		{
+			name: "default none freezes the sibling",
+			cfg: upgrade.Config{
+				"":                                    upgrade.None,
+				"org.apache.logging.log4j:log4j-core": upgrade.Major,
+			},
+			update: coreUpdate,
+			want:   directCore,
+		},
+		{
+			name:   "unfrozen sibling still updates the shared property",
+			update: coreUpdate,
+			want:   propertyCore,
+		},
+		{
+			name: "profile property stays independent of a frozen universal consumer",
+			cfg: upgrade.Config{
+				"org.apache.logging.log4j:log4j-api": upgrade.None,
+			},
+			update: result.PackageUpdate{
+				Name:      "org.profile:def",
+				VersionTo: "2.3.5",
+				Type:      depProfileOne,
+			},
+			want: map[string]Patches{
+				"": {
+					DependencyPatches: DependencyPatches{},
+					PropertyPatches: PropertyPatches{
+						"profile@profile-one": {"def.version": "2.3.5"},
+					},
+				},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			specific := base
+			specific.UpgradeConfig = tt.cfg
+			got, err := buildPatches([]result.Patch{{PackageUpdates: []result.PackageUpdate{tt.update}}}, specific)
+			if err != nil {
+				t.Fatalf("buildPatches() error = %v", err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("buildPatches() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestWriteSharedVersionPropertyRespectsUpgradeNone(t *testing.T) {
+	coreUpdate := result.PackageUpdate{
+		Name:        "org.apache.logging.log4j:log4j-core",
+		VersionFrom: "2.14.1",
+		VersionTo:   "2.25.4",
+	}
+	apiNone := upgrade.Config{"org.apache.logging.log4j:log4j-api": upgrade.None}
+	tests := []struct {
+		name   string
+		dir    string
+		config upgrade.Config
+	}{
+		{name: "shared property with frozen sibling", dir: "shared-frozen", config: apiNone},
+		{name: "shared property without a freeze", dir: "shared-unfrozen"},
+		{name: "single property consumer stays remediable", dir: "single-consumer", config: apiNone},
+		{name: "literal versions stay restricted to the upgraded package", dir: "literal", config: apiNone},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixtureDir := filepath.Join("testdata", "upgrade-property", tt.dir)
+			input, err := os.ReadFile(filepath.Join(fixtureDir, "pom.xml"))
+			if err != nil {
+				t.Fatalf("reading fixture: %v", err)
+			}
+			dir := t.TempDir()
+			pomPath := filepath.Join(dir, "pom.xml")
+			if err := os.WriteFile(pomPath, input, 0644); err != nil {
+				t.Fatalf("writing temp pom: %v", err)
+			}
+
+			client, err := datasource.NewDefaultMavenRegistryAPIClient(t.Context(), "")
+			if err != nil {
+				t.Fatalf("creating Maven client: %v", err)
+			}
+			rw, err := GetReadWriter(client, "")
+			if err != nil {
+				t.Fatalf("creating ReadWriter: %v", err)
+			}
+			m, err := parser.ParseManifest(pomPath, rw, dir)
+			if err != nil {
+				t.Fatalf("ParseManifest: %v", err)
+			}
+			ApplyUpgradeConfig(m, tt.config)
+			err = parser.WriteManifestPatches(pomPath, m, []result.Patch{{
+				PackageUpdates: []result.PackageUpdate{coreUpdate},
+			}}, rw, dir)
+			if err != nil {
+				t.Fatalf("WriteManifestPatches: %v", err)
+			}
+
+			got, err := os.Open(pomPath)
+			if err != nil {
+				t.Fatalf("opening written pom: %v", err)
+			}
+			defer got.Close()
+			compareToFile(t, got, filepath.Join(fixtureDir, "want.pom.xml"))
+		})
 	}
 }
 
