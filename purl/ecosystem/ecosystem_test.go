@@ -139,6 +139,76 @@ func TestFromPURL(t *testing.T) {
 			want:    "Debian:12",
 		},
 		{
+			desc:    "Debian with codename (e.g. trixie)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=trixie",
+			want:    "Debian:13",
+		},
+		{
+			desc:    "Debian point release from Syft (debian-13.7)",
+			purlStr: "pkg:deb/debian/coreutils@9.7-3?arch=arm64&distro=debian-13.7",
+			want:    "Debian:13",
+		},
+		{
+			desc:    "Debian point release without distro prefix",
+			purlStr: "pkg:deb/debian/coreutils@9.7-3?distro=13.7",
+			want:    "Debian:13",
+		},
+		{
+			desc:    "Debian point release with trailing zero (debian-13.0)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-13.0",
+			want:    "Debian:13",
+		},
+		{
+			desc:    "Debian 12 point release (debian-12.15)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-12.15",
+			want:    "Debian:12",
+		},
+		{
+			desc:    "Debian 12 point release (debian-12.11)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-12.11",
+			want:    "Debian:12",
+		},
+		{
+			desc:    "Debian 10 point release (debian-10.13)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-10.13",
+			want:    "Debian:10",
+		},
+		{
+			desc:    "Debian point release inferred from distro prefix",
+			purlStr: "pkg:deb/linux/nginx@1.18.0?distro=debian-13.7",
+			want:    "Debian:13",
+		},
+		{
+			desc:    "Debian 7 point release (first integer release)",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-7.11",
+			want:    "Debian:7",
+		},
+		{
+			desc:    "Debian historical release 3.1 is not a point release",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-3.1",
+			want:    "Debian:3.1",
+		},
+		{
+			desc:    "Debian historical release 4.0 is not a point release",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-4.0",
+			want:    "Debian:4.0",
+		},
+		{
+			desc:    "Debian historical release 6.0 is not a point release",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-6.0",
+			want:    "Debian:6.0",
+		},
+		{
+			desc:    "Debian historical release 2.2 is not a point release",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=debian-2.2",
+			want:    "Debian:2.2",
+		},
+		{
+			desc:    "Debian non-numeric dotted distro is unchanged",
+			purlStr: "pkg:deb/debian/nginx@1.18.0?distro=foo.bar",
+			want:    "Debian:foo.bar",
+		},
+		{
 			desc:    "Debian without distro",
 			purlStr: "pkg:deb/debian/nginx@1.18.0",
 			want:    "Debian",
@@ -147,6 +217,11 @@ func TestFromPURL(t *testing.T) {
 			desc:    "Ubuntu with version",
 			purlStr: "pkg:deb/ubuntu/nginx@1.18.0?distro=22.04",
 			want:    "Ubuntu:22.04:LTS",
+		},
+		{
+			desc:    "Ubuntu 24.04 is not treated as a Debian point release",
+			purlStr: "pkg:deb/ubuntu/nginx@1.18.0?distro=ubuntu-24.04",
+			want:    "Ubuntu:24.04:LTS",
 		},
 		{
 			desc:    "Ubuntu with codename (e.g. jammy)",
