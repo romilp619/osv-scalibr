@@ -17,6 +17,7 @@ package ecosystem
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/google/osv-scalibr/inventory/osvecosystem"
@@ -144,9 +145,67 @@ func debToEcosystem(p *purl.PackageURL) osvecosystem.Parsed {
 
 	if mapped := mapDistro(baseEcosystem, version); mapped != "" {
 		version = mapped
+	} else if baseEcosystem == osvconstants.EcosystemDebian {
+		version = normalizeDebianPointRelease(version)
 	}
 
 	return osvecosystem.Parsed{Ecosystem: baseEcosystem, Suffix: version}
+}
+
+// normalizeDebianPointRelease maps a Debian point release onto the release
+// OSV uses as an ecosystem suffix.
+//
+// Advisories are published for the numeric version in distro-info-data, for
+// example Debian:13. Syft sets the purl distro qualifier from
+// /etc/debian_version, which is a point release such as debian-13.7.
+// Querying Debian:13.7 matches no records.
+//
+// Debian 7 and later name the release with the major version alone, so
+// 12.15 and 13.7 become 12 and 13. Earlier releases are dotted versions in
+// that table (for example 3.1) and are left unchanged. A dotted value is
+// reduced only when its major component is an integer suffix already used
+// for a Debian codename.
+func normalizeDebianPointRelease(version string) string {
+	major, rest, found := strings.Cut(version, ".")
+	if !found || rest == "" {
+		return version
+	}
+	if !debianMajorRelease(major) || !canonicalDecimals(rest) {
+		return version
+	}
+	return major
+}
+
+// debianMajorRelease reports whether version is a major-only Debian release
+// (Debian 7 and later). Those releases are the integer values of
+// debianDistroToSuffix.
+func debianMajorRelease(version string) bool {
+	n, err := strconv.Atoi(version)
+	if err != nil || n < 7 || strconv.Itoa(n) != version {
+		return false
+	}
+	for _, suffix := range debianDistroToSuffix {
+		if suffix == version {
+			return true
+		}
+	}
+	return false
+}
+
+// canonicalDecimals reports whether s is one or more dot-separated canonical
+// decimal integers, such as "7" or "11.2". Leading zeros are rejected so
+// that "07" is not treated as "7".
+func canonicalDecimals(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, part := range strings.Split(s, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil || strconv.Itoa(n) != part {
+			return false
+		}
+	}
+	return true
 }
 
 func mapDistro(ecosystem osvconstants.Ecosystem, distro string) string {
