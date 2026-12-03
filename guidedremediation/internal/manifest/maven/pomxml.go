@@ -38,6 +38,7 @@ import (
 	"github.com/google/osv-scalibr/guidedremediation/internal/manifest"
 	"github.com/google/osv-scalibr/guidedremediation/result"
 	"github.com/google/osv-scalibr/guidedremediation/strategy"
+	"github.com/google/osv-scalibr/guidedremediation/upgrade"
 	"github.com/google/osv-scalibr/internal/mavenutil"
 	forkedxml "github.com/michaelkedar/xml"
 )
@@ -74,6 +75,10 @@ type ManifestSpecific struct {
 	LocalRequirements      []DependencyWithOrigin       // Dependencies from the base project and any local parent projects
 	RequirementsForUpdates []resolve.RequirementVersion // Requirements that we only need for updates
 	Repositories           []maven.Repository
+	// UpgradeConfig is the per-package upgrade policy used when writing patches.
+	// A shared version property is not rewritten when a consumer's level is none;
+	// the upgraded dependency is overridden directly instead.
+	UpgradeConfig upgrade.Config
 }
 
 // PropertyWithOrigin is a maven property with the origin where it comes from.
@@ -148,11 +153,24 @@ func (m *mavenManifest) Clone() manifest.Manifest {
 			LocalRequirements:      slices.Clone(m.specific.LocalRequirements),
 			RequirementsForUpdates: slices.Clone(m.specific.RequirementsForUpdates),
 			Repositories:           slices.Clone(m.specific.Repositories),
+			UpgradeConfig:          maps.Clone(m.specific.UpgradeConfig),
 		},
 	}
 	clone.root.AttrSet = m.root.Clone()
 
 	return clone
+}
+
+// ApplyUpgradeConfig records the per-package upgrade policy used when writing
+// patches. When a version property is shared with a dependency whose level is
+// none, the property is left unchanged and the upgraded dependency is
+// overridden directly.
+func ApplyUpgradeConfig(m manifest.Manifest, cfg upgrade.Config) {
+	mm, ok := m.(*mavenManifest)
+	if !ok {
+		return
+	}
+	mm.specific.UpgradeConfig = maps.Clone(cfg)
 }
 
 // PatchRequirement modifies the manifest's requirements to include the new requirement version.
@@ -713,9 +731,10 @@ func buildPatches(patches []result.Patch, specific ManifestSpecific) (map[string
 		}
 
 		properties, ok := generatePropertyPatches(string(origDep.Version), patch.VersionTo)
-		if !ok {
-			// Not able to update properties to update the requirement.
-			// Update the dependency directly instead.
+		// Update the dependency directly when its property placeholders cannot
+		// be rewritten, or when rewriting them would also change a dependency
+		// whose upgrade level is none.
+		if !ok || sharedPropertyFrozen(path, origDep, properties, specific) {
 			if err := result[path].DependencyPatches.addPatch(patch, true); err != nil {
 				return nil, err
 			}
@@ -723,27 +742,11 @@ func buildPatches(patches []result.Patch, specific ManifestSpecific) (map[string
 			continue
 		}
 
-		depOrigin := origDep.Origin
-		if strings.HasPrefix(depOrigin, mavenutil.OriginProfile) {
-			// Dependency management is not indicated in property origin.
-			depOrigin, _ = strings.CutSuffix(depOrigin, "@"+mavenutil.OriginManagement)
-		} else {
-			// Properties are defined either universally or in a profile. For property
-			// origin not starting with 'profile', this is an universal property.
-			depOrigin = ""
-		}
-
 		for name, value := range properties {
 			// A dependency in a profile may contain properties from this profile or
-			// properties universally defined. We need to figure out the origin of these
-			// properties. If a property is defined both universally and in the profile,
-			// we use the profile's origin.
-			propertyOrigin := ""
-			for _, p := range specific.Properties {
-				if p.Name == name && p.Origin != "" && p.Origin == depOrigin {
-					propertyOrigin = depOrigin
-				}
-			}
+			// properties universally defined. If a property is defined both universally
+			// and in the profile, use the profile's origin.
+			propertyOrigin := propertyPatchOrigin(name, origDep.Origin, specific.Properties)
 			if _, ok := result[path].PropertyPatches[propertyOrigin]; !ok {
 				result[path].PropertyPatches[propertyOrigin] = make(map[string]string)
 			}
@@ -783,6 +786,76 @@ func OriginalDependency(patch result.PackageUpdate, origDeps []DependencyWithOri
 	}
 
 	return DependencyWithOrigin{}
+}
+
+// sharedPropertyFrozen reports whether rewriting properties would change a
+// different dependency whose upgrade level is none.
+// current.Origin is the dependency origin with any parent path removed.
+func sharedPropertyFrozen(path string, current DependencyWithOrigin, properties map[string]string, specific ManifestSpecific) bool {
+	if !upgradeConfigFreezes(specific.UpgradeConfig) {
+		return false
+	}
+	for i := range specific.LocalRequirements {
+		dep := specific.LocalRequirements[i]
+		depPath, depOrigin := parentPathFromOrigin(dep.Origin)
+		if depPath != path {
+			continue
+		}
+		if dep.Key() == current.Key() && depOrigin == current.Origin {
+			continue
+		}
+		if specific.UpgradeConfig.Get(dep.Name()) != upgrade.None {
+			continue
+		}
+		version := string(dep.Version)
+		for name := range properties {
+			if !versionReferencesProperty(version, name) {
+				continue
+			}
+			frozenOrigin := propertyPatchOrigin(name, depOrigin, specific.Properties)
+			currentOrigin := propertyPatchOrigin(name, current.Origin, specific.Properties)
+			if frozenOrigin == currentOrigin {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func upgradeConfigFreezes(cfg upgrade.Config) bool {
+	for _, level := range cfg {
+		if level == upgrade.None {
+			return true
+		}
+	}
+
+	return false
+}
+
+// propertyPatchOrigin returns the origin of the property definition that a
+// dependency version placeholder resolves to. Profile-local definitions win
+// over a universal property of the same name.
+func propertyPatchOrigin(name, depOrigin string, properties []PropertyWithOrigin) string {
+	if strings.HasPrefix(depOrigin, mavenutil.OriginProfile) {
+		// Dependency management is not indicated in property origin.
+		depOrigin, _ = strings.CutSuffix(depOrigin, "@"+mavenutil.OriginManagement)
+	} else {
+		// Properties are defined either universally or in a profile. An origin
+		// that does not start with 'profile' uses a universal property.
+		depOrigin = ""
+	}
+	for _, p := range properties {
+		if p.Name == name && p.Origin != "" && p.Origin == depOrigin {
+			return depOrigin
+		}
+	}
+
+	return ""
+}
+
+func versionReferencesProperty(version, name string) bool {
+	return strings.Contains(version, "${"+name+"}")
 }
 
 // generatePropertyPatches returns whether we are able to assign values to

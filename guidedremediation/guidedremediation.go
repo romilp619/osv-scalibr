@@ -212,6 +212,7 @@ func Update(opts options.UpdateOptions) (result.Result, error) {
 		return result.Result{}, err
 	}
 
+	maven.ApplyUpgradeConfig(mf, opts.UpgradeConfig)
 	err = parser.WriteManifestPatches(opts.Manifest, mf, []result.Patch{patch}, manifestRW, opts.ProjectRoot)
 
 	return result.Result{
@@ -280,6 +281,7 @@ func doManifestStrategy(ctx context.Context, s strategy.Strategy, rw manifest.Re
 	if m.System() == resolve.Maven && opts.NoMavenNewDepMgmt {
 		res.Patches = filterMavenPatches(res.Patches, m.EcosystemSpecific())
 	}
+	maven.ApplyUpgradeConfig(m, opts.UpgradeConfig)
 	if err := parser.WriteManifestPatches(opts.Manifest, m, res.Patches, rw, opts.ProjectRoot); err != nil {
 		return res, err
 	}

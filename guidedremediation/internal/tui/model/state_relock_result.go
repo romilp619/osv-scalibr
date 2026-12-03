@@ -29,6 +29,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/google/osv-scalibr/guidedremediation/internal/manifest"
+	"github.com/google/osv-scalibr/guidedremediation/internal/manifest/maven"
 	"github.com/google/osv-scalibr/guidedremediation/internal/parser"
 	"github.com/google/osv-scalibr/guidedremediation/internal/remediation"
 	"github.com/google/osv-scalibr/guidedremediation/internal/resolution"
@@ -517,6 +518,7 @@ func (st stateRelockResult) IsInfoFocused() bool {
 
 func (st stateRelockResult) write(m Model) tea.Msg {
 	patches := remediation.ConstructPatches(m.relockBaseManifest, st.currRes)
+	maven.ApplyUpgradeConfig(m.relockBaseManifest.Manifest, m.options.UpgradeConfig)
 	err := parser.WriteManifestPatches(
 		m.options.Manifest,
 		m.relockBaseManifest.Manifest,
