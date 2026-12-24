@@ -1,0 +1,28 @@
+[[package]] # first package
+name = "alpha"
+version = "1.0.0"
+description = "hash in a string: foo # bar"
+category = "main"
+optional = false
+python-versions = "*"
+
+[[package]]# second package
+name = "beta#pkg"
+version = "2.0.0"
+description = ""
+category = "main"
+optional = false
+python-versions = "*"
+
+[[package]]   
+name = "gamma"
+version = "3.0.0"
+description = ""
+category = "main"
+optional = false
+python-versions = "*"
+
+[metadata] # lock metadata
+lock-version = "1.1"
+python-versions = "*"
+content-hash = "abc"

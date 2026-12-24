@@ -268,6 +268,35 @@ func TestExtractor_Extract(t *testing.T) {
 			},
 		},
 		{
+			Name: "header trailing comments",
+			InputConfig: extracttest.ScanInputMockConfig{
+				Path: "testdata/header-trailing-comments.lock",
+			},
+			WantPackages: []*extractor.Package{
+				{
+					Name:       "alpha",
+					Version:    "1.0.0",
+					PURLType:   purl.TypeCargo,
+					Location:   extractor.LocationFromPathAndLine("testdata/header-trailing-comments.lock", 6),
+					SourceCode: &extractor.SourceCodeIdentifier{},
+				},
+				{
+					Name:       "beta",
+					Version:    "2.0.0",
+					PURLType:   purl.TypeCargo,
+					Location:   extractor.LocationFromPathAndLine("testdata/header-trailing-comments.lock", 11),
+					SourceCode: &extractor.SourceCodeIdentifier{},
+				},
+				{
+					Name:       "gamma",
+					Version:    "3.0.0",
+					PURLType:   purl.TypeCargo,
+					Location:   extractor.LocationFromPathAndLine("testdata/header-trailing-comments.lock", 16),
+					SourceCode: &extractor.SourceCodeIdentifier{},
+				},
+			},
+		},
+		{
 			Name: "many packages in appearance order",
 			InputConfig: extracttest.ScanInputMockConfig{
 				Path: "testdata/many-packages.lock",

@@ -1,0 +1,14 @@
+lock-version = "1.0"
+created-by = "pip"
+
+[[packages]] # first package
+name = "alpha"
+version = "1.0.0"
+
+[[packages]]# second package
+name = "beta#pkg"
+version = "2.0.0"
+
+[[packages]]   
+name = "gamma"
+version = "3.0.0"
