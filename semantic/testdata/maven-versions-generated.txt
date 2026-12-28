@@ -2778,12 +2778,12 @@
 1.0.0-RC13 < 1.0.0-RC14
 1.0.0-RC14 < 1.0.0-RC15
 1.0.0-RC15 < 1.0.0-RC16
-1.0.0-RC16 < 1.0.0.RC8-beta
+1.0.0-RC16 > 1.0.0.RC8-beta
 1.0.0.RC8-beta < 1.0.0
 1.0.0 < 1.0.0-gradle-rework-beta1
 1.0.0-gradle-rework-beta1 < 1.0.0-gradle-rework-beta2
 1.0.0-gradle-rework-beta2 < 1.0.0-gradle-rework-beta3
-1.0.0-gradle-rework-beta3 < 1.0.0.RC7-3
+1.0.0-gradle-rework-beta3 > 1.0.0.RC7-3
 1.0.0.RC7-3 < 1.0.0.RC8
 1.0.0.RC8 < 1.0.0.RC9.2
 1.0.0.RC9.2 < 1.0.1
@@ -5773,7 +5773,7 @@ r239 < 1.1
 2.8.2 < 2.9.0.RC3
 2.9.0.RC3 < 2.9.0
 2.9.0 < 2.9.0-1
-2.9.0-1 < 2.9.0.RC1
+2.9.0-1 > 2.9.0.RC1
 2.9.0.RC1 < 2.9.0.RC2
 2.9.0.RC2 < 2.9.0.RC4
 2.9.0.RC4 < 2.9.0.RC5
@@ -9946,7 +9946,7 @@ test-6.0.1 < 4.1-rc1
 6.1.12.rc2 < 6.1.12.rc3
 6.1.12.rc3 < 6.1.12.rc4
 6.1.12.rc4 < 6.1.12.rc5
-6.1.12.rc5 < 6.1.12rc1
+6.1.12.rc5 > 6.1.12rc1
 6.1.12rc1 < 6.1.12
 6.1.12 < 6.1.14
 6.1.14 < 6.1.15.rc2
@@ -11432,7 +11432,7 @@ test-6.0.1 < 4.1-rc1
 1.1.31.sec04 < 1.1.31.sec06
 1.1.31.sec06 < 1.1.31.sec07
 1.1.31.sec07 < 1.1.31.sec10
-1.1.31.sec10 < 1.1.31_noneautotype
+1.1.31.sec10 > 1.1.31_noneautotype
 1.1.31_noneautotype < 1.1.32
 1.1.32 < 1.1.33
 1.1.33 < 1.1.33.android
@@ -11447,7 +11447,7 @@ test-6.0.1 < 4.1-rc1
 1.1.34.sec04 < 1.1.34.sec06
 1.1.34.sec06 < 1.1.34.sec09
 1.1.34.sec09 < 1.1.34.sec10
-1.1.34.sec10 < 1.1.34_noneautotype
+1.1.34.sec10 > 1.1.34_noneautotype
 1.1.34_noneautotype < 1.1.35
 1.1.35 < 1.1.36
 1.1.37 < 1.1.38
@@ -11473,7 +11473,7 @@ test-6.0.1 < 4.1-rc1
 1.1.46.sec04 < 1.1.46.sec06
 1.1.46.sec06 < 1.1.46.sec09
 1.1.46.sec09 < 1.1.46.sec10
-1.1.46.sec10 < 1.1.46_noneautotype
+1.1.46.sec10 > 1.1.46_noneautotype
 1.1.46_noneautotype < 1.1.47.android
 1.1.47.android < 1.1.48.android
 1.1.48.android < 1.1.49.android
@@ -11523,7 +11523,7 @@ test-6.0.1 < 4.1-rc1
 1.2.8.sec06 < 1.2.8.sec09
 1.2.8.sec09 < 1.2.8.sec10
 1.2.8.sec10 < 1.2.8.sec10_noneautotype
-1.2.8.sec10_noneautotype < 1.2.8_noneautotype
+1.2.8.sec10_noneautotype > 1.2.8_noneautotype
 1.2.8_noneautotype < 1.2.9
 1.2.13 < 1.2.13.sec01
 1.2.13.sec01 < 1.2.14
@@ -11554,7 +11554,7 @@ test-6.0.1 < 4.1-rc1
 1.2.29.sec09 < 1.2.29.sec10
 1.2.29.sec10 < 1.2.30
 1.2.31 < 1.2.31.sec10
-1.2.31.sec10 < 1.2.31_noneautotype
+1.2.31.sec10 > 1.2.31_noneautotype
 1.2.31_noneautotype < 1.2.32
 1.2.32 < 1.2.33
 1.2.33 < 1.2.34
@@ -11575,11 +11575,11 @@ test-6.0.1 < 4.1-rc1
 1.2.48.sec06 < 1.2.48.sec09
 1.2.48.sec09 < 1.2.48.sec09_noneautotype
 1.2.48.sec09_noneautotype < 1.2.48.sec10
-1.2.48.sec10 < 1.2.48_noneautotype
+1.2.48.sec10 > 1.2.48_noneautotype
 1.2.48_noneautotype < 1.2.49
 1.2.49 < 1.2.50
 1.2.50 < 1.2.50.sec10
-1.2.50.sec10 < 1.2.50_noneautotype
+1.2.50.sec10 > 1.2.50_noneautotype
 1.2.50_noneautotype < 1.2.51
 1.2.51 < 1.2.51.sec06
 1.2.51.sec06 < 1.2.51.sec10
@@ -11591,7 +11591,7 @@ test-6.0.1 < 4.1-rc1
 1.2.53 < 1.2.54
 1.2.54 < 1.2.54.sec06
 1.2.54.sec06 < 1.2.54.sec10
-1.2.54.sec10 < 1.2.54_noneautotype
+1.2.54.sec10 > 1.2.54_noneautotype
 1.2.54_noneautotype < 1.2.55
 1.2.55 < 1.2.55.sec10
 1.2.55.sec10 < 1.2.56
@@ -11599,7 +11599,7 @@ test-6.0.1 < 4.1-rc1
 1.2.56.sec06 < 1.2.57
 1.2.57 < 1.2.57.sec06
 1.2.57.sec06 < 1.2.57.sec10
-1.2.57.sec10 < 1.2.57_noneautotype
+1.2.57.sec10 > 1.2.57_noneautotype
 1.2.57_noneautotype < 1.2.58
 1.2.58 < 1.2.58.sec06
 1.2.58.sec06 < 1.2.58.sec09
@@ -11609,7 +11609,7 @@ test-6.0.1 < 4.1-rc1
 1.2.60 < 1.2.60.sec09
 1.2.60.sec09 < 1.2.60.sec09_noneautotype
 1.2.60.sec09_noneautotype < 1.2.60.sec10
-1.2.60.sec10 < 1.2.60_noneautotype
+1.2.60.sec10 > 1.2.60_noneautotype
 1.2.60_noneautotype < 1.2.61
 1.2.61 < 1.2.61.sec10
 1.2.61.sec10 < 1.2.62
@@ -11618,7 +11618,7 @@ test-6.0.1 < 4.1-rc1
 1.2.63_noneautotype < 1.2.66
 1.2.66 < 1.2.67
 1.2.67 < 1.2.67.sec10
-1.2.67.sec10 < 1.2.67_noneautotype
+1.2.67.sec10 > 1.2.67_noneautotype
 1.2.67_noneautotype < 1.2.68
 1.2.68 < 1.2.68.sec10
 1.2.68.sec10 < 1.2.69
@@ -11684,7 +11684,7 @@ test-6.0.1 < 4.1-rc1
 1.0.14 < 1.0.16
 1.0.16 < 1.0.18
 1.0.18 < 2.0.0
-1.0.0rc0 < 1.0.beta8
+1.0.0rc0 > 1.0.beta8
 1.0.beta8 < 1.0.beta9
 1.0.beta9 < 1.0.beta10
 1.0.beta10 < 1.0.0
@@ -11745,7 +11745,7 @@ test-6.0.1 < 4.1-rc1
 7.0.3 < 7.0.5
 1.0-alpha0 < 1.5.4
 1.5.8 < 1.5.9.RC1
-1.5.9.RC1 < 1.5.9-RC0
+1.5.9.RC1 > 1.5.9-RC0
 1.5.9-RC0 < 1.5.10
 1.5.11 < 1.6.0-alpha2
 1.6.0-alpha2 < 1.6.0-RC0
@@ -12639,7 +12639,7 @@ test-6.0.1 < 4.1-rc1
 1.0.1-SP2 < 1.0.1-SP3
 1.0.1-SP3 < 1.0.1-SP4
 1.0.1-SP4 < 1.1.0-01-glassfish
-1.1.0-01-glassfish < 1.1.0.Beta1
+1.1.0-01-glassfish > 1.1.0.Beta1
 1.1.0.Beta2 < 1.1.0.CR1
 1.1.0.CR1 < 1.1.0.CR2
 1.1.0.CR2 < 1.1.0.CR3

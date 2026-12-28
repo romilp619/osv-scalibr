@@ -285,6 +285,16 @@ func newMavenVersion(str string) MavenVersion {
 			// The spec doesn't say this, but all qualifiers are case-insensitive.
 			current := strings.ToLower(rawTokens[i][prevIndex:transition])
 
+			// Since MNG-7644 (Maven 3.8.7 / 3.9.0), a dot-prefixed text qualifier
+			// that is directly followed by a number, or ends the version, is
+			// treated like a hyphen-prefixed one, so "1.0.0.M1" equals "1.0.0-M1".
+			// https://github.com/apache/maven/commit/35c81bedde72
+			if j == 0 && prefix == "." && (len(transitions) > 1 || i == len(rawTokens)-1) {
+				if _, err := convertToUnsignedBigInt(current); err != nil {
+					prefix = "-"
+				}
+			}
+
 			if current == "" {
 				// Empty rawTokens are replaced with "0"
 				current = "0"
