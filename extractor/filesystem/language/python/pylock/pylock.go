@@ -170,10 +170,11 @@ func findPackageLineNumbers(content []byte, packageNames []string) []int {
 	for scanner.Scan() {
 		lineNum++
 		line := strings.TrimSpace(scanner.Text())
+		header := stripTOMLComment(line)
 
 		// Check where we are in the file based on line content.
 		switch {
-		case line == "[[packages]]":
+		case header == "[[packages]]":
 			inPackageBlock = true
 			inPackageList = false
 			continue
@@ -181,10 +182,10 @@ func findPackageLineNumbers(content []byte, packageNames []string) []int {
 			inPackageList = true
 			inPackageBlock = false
 			continue
-		case inPackageBlock && strings.HasPrefix(line, "[") && !strings.HasPrefix(line, "[[packages]]"):
+		case inPackageBlock && strings.HasPrefix(header, "[") && !strings.HasPrefix(header, "[[packages]]"):
 			inPackageBlock = false
 			continue
-		case inPackageList && line == "]":
+		case inPackageList && header == "]":
 			inPackageList = false
 			continue
 		}
@@ -217,3 +218,12 @@ func findPackageLineNumbers(content []byte, packageNames []string) []int {
 }
 
 var _ filesystem.Extractor = Extractor{}
+
+// stripTOMLComment removes a trailing TOML comment from a table header line.
+// Table headers never contain quoted '#' characters in the lockfiles handled here.
+func stripTOMLComment(line string) string {
+	if i := strings.Index(line, "#"); i >= 0 {
+		line = line[:i]
+	}
+	return strings.TrimSpace(line)
+}
