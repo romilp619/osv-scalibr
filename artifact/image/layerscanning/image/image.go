@@ -568,6 +568,12 @@ func fillChainLayersWithFilesFromTar(img *Image, tarReader *tar.Reader, chainLay
 	}
 
 	currentChainLayer := chainLayersToFill[0]
+	layer := currentChainLayer.latestLayer.(*Layer)
+
+	// Whiteouts only apply to lower layers, so entries recreated in the same layer must be kept
+	// regardless of their order in the tar. Defer whiteouts until all other entries in the layer
+	// have been added.
+	var whiteouts []*virtualFile
 
 	for {
 		header, err := tarReader.Next()
@@ -655,7 +661,10 @@ func fillChainLayersWithFilesFromTar(img *Image, tarReader *tar.Reader, chainLay
 			return fmt.Errorf("failed to handle tar entry with path %s: %w", virtualPath, err)
 		}
 
-		layer := currentChainLayer.latestLayer.(*Layer)
+		if isWhiteout {
+			whiteouts = append(whiteouts, newVirtualFile)
+			continue
+		}
 
 		// If the virtual path has any directories and those directories have not been populated, then
 		// populate them with file nodes.
@@ -671,7 +680,38 @@ func fillChainLayersWithFilesFromTar(img *Image, tarReader *tar.Reader, chainLay
 		// each chainLayer, as they would have been overwritten.
 		fillChainLayersWithVirtualFile(chainLayersToFill, newVirtualFile)
 	}
+
+	for _, wh := range whiteouts {
+		applyWhiteout(wh, layer, chainLayersToFill)
+	}
 	return nil
+}
+
+// applyWhiteout adds a whiteout to the layer and chain layers after all other entries of the same
+// layer have been added. If the whited out path was recreated in the same layer, the recreated
+// entry is kept and only content from lower layers is hidden.
+func applyWhiteout(wh *virtualFile, layer *Layer, chainLayersToFill []*chainLayer) {
+	virtualPath := wh.virtualPath
+
+	recreated, _ := layer.fileNodeTree.Get(virtualPath, false)
+	if recreated == nil {
+		populateEmptyDirectoryNodes(virtualPath, layer, chainLayersToFill)
+		if err := layer.fileNodeTree.Insert(virtualPath, wh); err != nil {
+			log.Warnf("failed to insert virtual file %q into layer: %v", virtualPath, err)
+		}
+		fillChainLayersWithVirtualFile(chainLayersToFill, wh)
+		return
+	}
+
+	// The path was recreated in this layer. Chain layers that see this layer's entry (rather than
+	// one from a later layer) share the same pointer, so marking it hides lower-layer content in
+	// exactly those chain layers.
+	for _, chainLayer := range chainLayersToFill {
+		if node, _ := chainLayer.fileNodeTree.Get(virtualPath, false); node == recreated {
+			recreated.hidesLowerLayers = true
+			return
+		}
+	}
 }
 
 // populateEmptyDirectoryNodes populates the chain layers with file nodes for any directory paths
@@ -834,7 +874,7 @@ func inWhiteoutDir(layer *chainLayer, filePath string) bool {
 		if node == nil {
 			return false
 		}
-		if node.isWhiteout {
+		if node.isWhiteout || node.hidesLowerLayers {
 			return true
 		}
 

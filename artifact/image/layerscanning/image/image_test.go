@@ -22,8 +22,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1020,6 +1022,90 @@ func TestFromV1Image_CleanUp(t *testing.T) {
 	}
 }
 
+// TestFromV1Image_SameLayerWhiteout checks that a whiteout only hides content from lower layers,
+// and that entries recreated in the whiteout's own layer are kept regardless of tar entry order.
+func TestFromV1Image_SameLayerWhiteout(t *testing.T) {
+	const dist = "usr/lib/python3/site-packages/pkg-1.0.dist-info"
+
+	lowerLayer := []*tarEntry{
+		regularFileEntry(dist+"/METADATA", "old-metadata"),
+		regularFileEntry(dist+"/OLD", "old-only"),
+		regularFileEntry("srv/thing", "plain-file"),
+	}
+
+	recreateDir := []*tarEntry{regularFileEntry(dist+"/METADATA", "new-metadata")}
+	recreateUnder := []*tarEntry{regularFileEntry("srv/thing/lib/new.txt", "new-file")}
+	whiteouts := []*tarEntry{
+		regularFileEntry(path.Dir(dist)+"/.wh."+path.Base(dist), ""),
+		regularFileEntry("srv/.wh.thing", ""),
+	}
+
+	wantPresent := []filepathContentPair{
+		{filepath: "/" + dist + "/METADATA", content: "new-metadata"},
+		{filepath: "/srv/thing/lib/new.txt", content: "new-file"},
+	}
+
+	tests := []struct {
+		name        string
+		upperLayer  []*tarEntry
+		wantPresent []filepathContentPair
+		wantAbsent  []string
+	}{
+		{
+			name:        "whiteout_before_recreated_entries",
+			upperLayer:  slices.Concat(whiteouts, recreateDir, recreateUnder),
+			wantPresent: wantPresent,
+			wantAbsent:  []string{"/" + dist + "/OLD"},
+		},
+		{
+			name:        "whiteout_after_recreated_entries",
+			upperLayer:  slices.Concat(recreateDir, recreateUnder, whiteouts),
+			wantPresent: wantPresent,
+			wantAbsent:  []string{"/" + dist + "/OLD"},
+		},
+		{
+			name:       "whiteout_only",
+			upperLayer: whiteouts,
+			wantAbsent: []string{"/" + dist + "/METADATA", "/" + dist + "/OLD", "/srv/thing"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			img, err := FromV1Image(constructImageWithLayers(t, lowerLayer, tc.upperLayer), DefaultConfig())
+			if err != nil {
+				t.Fatalf("FromV1Image() returned error: %v", err)
+			}
+			t.Cleanup(func() { _ = img.CleanUp() })
+
+			chainLayers, err := img.ChainLayers()
+			if err != nil {
+				t.Fatalf("ChainLayers() returned error: %v", err)
+			}
+			if len(chainLayers) != 2 {
+				t.Fatalf("ChainLayers() returned %d chain layers, want 2", len(chainLayers))
+			}
+
+			// The lower chain layer is unaffected by the upper layer.
+			compareChainLayerEntries(t, chainLayers[0], chainLayerEntries{
+				filepathContentPairs: []filepathContentPair{
+					{filepath: "/" + dist + "/METADATA", content: "old-metadata"},
+					{filepath: "/" + dist + "/OLD", content: "old-only"},
+					{filepath: "/srv/thing", content: "plain-file"},
+				},
+			}, nil)
+
+			top := chainLayers[1]
+			compareChainLayerEntries(t, top, chainLayerEntries{filepathContentPairs: tc.wantPresent}, nil)
+			for _, p := range tc.wantAbsent {
+				if _, err := fs.Stat(top.FS(), p); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("Stat(%q) returned error %v, want %v", p, err, fs.ErrNotExist)
+				}
+			}
+		})
+	}
+}
+
 // ========================================================
 // TESTING HELPER METHODS
 // ========================================================
@@ -1507,6 +1593,59 @@ func constructImageWithTarEntries(t *testing.T, tarEntries []*tarEntry) v1.Image
 	}
 
 	return image
+}
+
+// regularFileEntry returns a tarEntry for a regular file with the given content.
+func regularFileEntry(name, content string) *tarEntry {
+	return &tarEntry{
+		Header: &tar.Header{
+			Name:     name,
+			Typeflag: tar.TypeReg,
+			Mode:     0644,
+			Size:     int64(len(content)),
+		},
+		Data: strings.NewReader(content),
+	}
+}
+
+// constructImageWithLayers builds an image with one layer per slice of tar entries, in order.
+func constructImageWithLayers(t *testing.T, layers ...[]*tarEntry) v1.Image {
+	t.Helper()
+
+	var v1Layers []v1.Layer
+	for _, entries := range layers {
+		var buf bytes.Buffer
+		w := tar.NewWriter(&buf)
+		for _, entry := range entries {
+			// Copy the header and data so entries can be reused across layers and test cases.
+			hdr := *entry.Header
+			if err := w.WriteHeader(&hdr); err != nil {
+				t.Fatalf("couldn't write header for %s: %v", hdr.Name, err)
+			}
+			if r, ok := entry.Data.(*strings.Reader); ok {
+				if _, err := io.Copy(w, io.NewSectionReader(r, 0, r.Size())); err != nil {
+					t.Fatalf("writing content for %s: %v", hdr.Name, err)
+				}
+			}
+		}
+		if err := w.Close(); err != nil {
+			t.Fatalf("closing tar writer: %v", err)
+		}
+		data := buf.Bytes()
+		layer, err := tarball.LayerFromOpener(func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(data)), nil
+		})
+		if err != nil {
+			t.Fatalf("unable to create layer: %v", err)
+		}
+		v1Layers = append(v1Layers, layer)
+	}
+
+	img, err := mutate.AppendLayers(empty.Image, v1Layers...)
+	if err != nil {
+		t.Fatalf("unable to append layers to image: %v", err)
+	}
+	return img
 }
 
 func serveTestImage(t *testing.T, v1Image v1.Image) (string, string) {

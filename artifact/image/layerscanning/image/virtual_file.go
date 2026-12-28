@@ -37,6 +37,9 @@ type virtualFile struct {
 
 	// isWhiteout is true if the virtualFile represents a whiteout file
 	isWhiteout bool
+	// hidesLowerLayers is true if the path was whited out and recreated in the same layer. The
+	// file itself is visible, but any content under it from lower layers is hidden.
+	hidesLowerLayers bool
 	// virtualPath is the path of the virtualFile in the virtual filesystem.
 	virtualPath string
 	// targetPath is reserved for symlinks. It is the path that the symlink points to.
